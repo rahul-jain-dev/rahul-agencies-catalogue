@@ -45,3 +45,7 @@ next-env.d.ts
 .dev.vars*
 /.open-next/
 /.wrangler/
+
+# Supabase CLI local state
+/supabase/.temp/
+/supabase/.branches/

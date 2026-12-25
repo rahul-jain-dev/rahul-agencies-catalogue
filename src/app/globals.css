@@ -1,1 +1,56 @@
 ﻿@import "tailwindcss";
+
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/fonts/instrument-sans.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+}
+
+.store-theme {
+  --canvas: #fff8f0;
+  --surface: #fff;
+  --subtle: #f8f0e8;
+  --line: #ead8ca;
+  --control-line: #a78b7a;
+  --ink: #2d211c;
+  --secondary: #604e44;
+  --muted: #725e53;
+  --accent: #781f00;
+  --accent-hover: #601900;
+  --accent-surface: #f8e9dc;
+  --positive: #006a63;
+  --positive-surface: #e5f3ef;
+  --out: #9f1239;
+  --out-surface: #fff1f2;
+  --warning: #92400e;
+  --warning-surface: #fffbeb;
+  --card-radius: 16px;
+  --control-radius: 9px;
+  --heading-font: "Plus Jakarta Sans", system-ui, sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Instrument Sans", system-ui, sans-serif;
+}
+
+.store-theme :focus-visible {
+  outline: 2px solid var(--positive);
+  outline-offset: 3px;
+}

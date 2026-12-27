@@ -51,6 +51,7 @@
 .store-text-link { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; color: var(--positive); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .store-text-link:hover { color: var(--accent); }
 .store-banner { margin-bottom: 24px; }
+.store-banner-controls { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .store-banner-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(235px, 82%); gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-block: 2px 7px; }
 .store-banner-list li { display: flex; align-items: flex-start; gap: 11px; border: 1px solid var(--line); background: var(--surface); padding: 13px; border-radius: var(--card-radius); scroll-snap-align: start; }
 .store-banner-icon { display: grid; place-items: center; flex: 0 0 auto; width: 35px; height: 35px; color: var(--positive); background: var(--positive-surface); border-radius: var(--control-radius); }
@@ -69,7 +70,7 @@
 .store-search-field input::placeholder, .store-picker-popup input::placeholder { color: var(--muted); opacity: 1; }
 .storefront input[type="search"]::-webkit-search-cancel-button { appearance: none; }
 .store-search-field .store-icon-button { position: absolute; right: 0; color: var(--secondary); }
-#catalog-search, #catalogue-search { scroll-margin-top: calc(var(--header-height) + 20px); }
+#catalog-search, #catalogue-search, #offer-search { scroll-margin-top: calc(var(--header-height) + 20px); }
 .store-button { display: inline-flex; align-items: center; justify-content: center; text-align: center; gap: 7px; min-height: 44px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); font-size: 13px; font-weight: 700; line-height: 1.3; }
 .store-button:hover:not(:disabled) { background: var(--subtle); border-color: var(--control-line); }
 .store-button-primary { background: var(--accent); color: var(--surface); border-color: var(--accent); }

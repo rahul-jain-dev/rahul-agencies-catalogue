@@ -2,10 +2,10 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Catalogue, PageResult, Product } from "@/lib/storefront/data";
+import type { Catalogue, Offer, PageResult, Product } from "@/lib/storefront/data";
 import { emptyFilters, filterQuery, PAGE_SIZE, readFilters, searchTerm, type Filters } from "@/lib/storefront/query";
 
-type Collections = { products: Product; catalogues: Catalogue };
+type Collections = { products: Product; catalogues: Catalogue; offers: Offer };
 
 export function useBrowseResults<K extends keyof Collections>(
   collection: K,

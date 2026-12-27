@@ -19,7 +19,7 @@ const catalogue = z.object({
   file_type: z.enum(["pdf", "image", "link"]), file_url: z.string(), cover_url: z.string().nullable(),
 });
 const offer = z.object({
-  id: z.uuid(), brand: z.object({ name: z.string() }).nullable(), title: z.string(),
+  id: z.uuid(), brand_id: z.uuid().nullable(), brand: z.object({ name: z.string() }).nullable(), title: z.string(),
   subtitle: z.string().nullable(), badge_text: z.string().nullable(), image_url: z.string().nullable(),
   starts_at: z.iso.datetime({ offset: true }).nullable(), ends_at: z.iso.datetime({ offset: true }).nullable(),
 });
@@ -134,11 +134,43 @@ export async function getCatalogues(filters: Filters, page: number): Promise<Pag
   return { items, total: response.count ?? 0 };
 }
 
-export async function getOffers(page: number, banner = false): Promise<PageResult<Offer>> {
+export async function getOfferBrands(now = new Date()) {
+  const nowIso = now.toISOString();
+  const response = await publicClient().from("brands").select("id,name,offers!inner()")
+    .eq("offers.is_active", true)
+    .or(`starts_at.is.null,starts_at.lte.${nowIso}`, { referencedTable: "offers" })
+    .or(`ends_at.is.null,ends_at.gte.${nowIso}`, { referencedTable: "offers" })
+    .order("name").order("id");
+  return read(response, option.array(), "offer brands");
+}
+
+export async function getOffers(
+  filtersOrPage: Filters | number,
+  pageOrBanner: number | boolean = 1,
+  bannerFlag = false,
+  now = new Date(),
+): Promise<PageResult<Offer>> {
+  const filters: Filters = typeof filtersOrPage === "number" ? { q: "", brand: "", category: "" } : filtersOrPage;
+  const page = typeof filtersOrPage === "number" ? filtersOrPage : (typeof pageOrBanner === "number" ? pageOrBanner : 1);
+  const banner = typeof filtersOrPage === "number" ? Boolean(pageOrBanner) : bannerFlag;
+  const nowIso = now.toISOString();
+
   let query = publicClient().from("offers")
-    .select("id,brand:brands(name),title,subtitle,badge_text,image_url,starts_at,ends_at", banner ? {} : { count: "exact" })
-    .eq("is_active", true).order("created_at", { ascending: false }).order("id", { ascending: false });
-  // The anonymous offer policy evaluates both inclusive timestamps in Postgres.
+    .select(
+      "id,brand_id,brand:brands(name),title,subtitle,badge_text,image_url,starts_at,ends_at,matching_brand:brands()",
+      banner ? {} : { count: "exact" },
+    )
+    .eq("is_active", true)
+    .or(`starts_at.is.null,starts_at.lte.${nowIso}`)
+    .or(`ends_at.is.null,ends_at.gte.${nowIso}`)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+
+  if (filters.brand) query = query.eq("brand_id", filters.brand);
+  if (filters.q) {
+    const { pattern, expression } = catalogueSearch(filters.q);
+    query = query.filter("matching_brand.name", "imatch", pattern).or(expression);
+  }
   if (banner) query = query.eq("show_on_banner", true).limit(6);
   else {
     const start = (page - 1) * PAGE_SIZE;

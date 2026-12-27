@@ -1,3 +1,71 @@
+# Phase 8D development status (Phase 8 complete)
+
+## Completed & verified
+
+- **Validity filtering & cache freshness**: Verified `(storefront)/layout.tsx` uses `export const dynamic = "force-dynamic"`, `publicClient()` uses `cache: "no-store"`, `/api/storefront` sets `Cache-Control: no-store`, and `saveOfferWithMedia` / `changeOffer` revalidate `/` and `/offers`. Scheduled and expired offers cannot remain visible due to cached storefront responses.
+- **Status & RLS consistency**: Verified inclusive `starts_at <= now` and `ends_at >= now` bounds and optional null-date handling match identically across PostgreSQL `read_offers` RLS, `getOffers` / `getOfferBrands`, `getOfferStatus`, and `getAdminOffers`.
+- **Complete unit test suite**: All **48** focused tests passed with `node --test tests/offer-management.test.mjs tests/offer-media.test.mjs tests/public-offers.test.mjs tests/public-catalogues.test.mjs tests/catalogue-management.test.mjs tests/product-management.test.mjs tests/product-photo.test.mjs` (Node emitted its TypeScript module-type warning).
+- **Focused browser & regression verification**: Headless Chromium (`chromium-1223`) against `next start` (Webpack build) at `1280x800` and `390x844` verified:
+  - Homepage banner hides when 0 eligible offers exist.
+  - `/offers` search, IST date rendering, `Browse <Brand> products` (`/?brand=<uuid>`) and `Browse products` (`/`) links, and zero horizontal overflow on desktop and mobile.
+  - Poster lightbox opening, `object-fit: contain` aspect ratio preservation on card and lightbox, WebP Blob download success and failure fallback, and `Escape` key dismissal.
+  - No layout/overflow regressions on `/catalogues` at `390x844`.
+- **Hygiene**: `git diff --check` passed; only `.env.example` is tracked among environment files; temporary browser verification scripts removed.
+
+## Unresolved limitations & Phase 9 pre-deployment checklist
+
+All planned MVP features (Phases 1–8) are implemented, **not yet production-ready** until the mandatory Phase 9 checks pass:
+
+- **Real-session RLS & auth (isolated Supabase project)**: Verify anonymous, authenticated non-admin, and configured admin sessions across `products`, `company_catalogues`, `offers`, `brands`, `categories`, and `store_settings`; confirm hidden catalogues and inactive/scheduled/expired offers are excluded from public queries (`200` public vs `42501` unauthorized writes); verify `get_brand_usage()` and `reassign_brand` / `reassign_category`.
+- **Worker runtime & preview (`npm run build:worker` / `preview:worker`)**: Verify authenticated admin routes, cookies, Server Actions, multipart uploads (`10 MB` PDF + cover, `350 KB` offer poster), and R2 runtime bindings/secrets without bundling secrets into client or Worker build artifacts.
+- **Media, limits & production R2 CORS**: Test maximum-size (`10 MB`) PDF upload/preview, replacement, cover removal, source switching, and versioned deletion; configure production R2 bucket CORS with the exact production storefront origin (without localhost) and verify Blob downloads; verify ambiguous-save reconciliation logs.
+- **Offers schedule & IST boundaries**: Test live `Asia/Kolkata` `starts_at` / `ends_at` transitions, automatic expiration without admin action, and multi-offer `OngoingOffers` banner manual scroll controls against live offers.
+- **Physical mobile device & scale**: Test rear-camera product/offer capture (`capture=environment`), mobile PDF open-in-browser fallback, image lightboxes, keyboard navigation, and 1,000+ product pagination without unbounded queries.
+
+## Next implementation step
+
+Await approval to begin Phase 9 (integration, security, performance, and deployment readiness verification).
+
+# Phase 8C development status
+
+## Completed
+
+- Updated public offers queries in [data.ts](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/lib/storefront/data.ts) (`getOffers`, `getOfferBrands`) to select `brand_id`, enforce `is_active = true` and inclusive `starts_at` / `ends_at` bounds server-side alongside RLS, support escaped title/brand search and brand filtering, limit banner offers to 6 `show_on_banner = true` items, and paginate `/offers` in 24-item batches.
+- Extended [route.ts](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/app/api/storefront/route.ts), [browse.tsx](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/components/storefront/browse.tsx), and [browse-results.ts](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/components/storefront/browse-results.ts) to support `collection=offers` with live debounced search, brand dropdown/pills, `Load more` pagination, and empty/loading/error states.
+- Updated [page.tsx](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/app/(storefront)/offers/page.tsx) and added [loading.tsx](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/app/(storefront)/offers/loading.tsx) with a `Back to product catalog` link and 16:10 document skeletons.
+- Updated [offer-card.tsx](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/components/storefront/offer-card.tsx) with missing-image placeholder fallbacks (`Tag` / `ImageOff`), IST-labeled validity dates, `Browse <Brand> products` (`/?brand=<uuid>`) or `Browse products` (`/`) links, and a poster lightbox with `Open in browser` and WebP `Download` (with graceful CORS/fetch fallback).
+- Updated [ongoing-offers.tsx](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/components/storefront/ongoing-offers.tsx) and [storefront.css](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/app/(storefront)/storefront.css) to hide completely when no eligible banner offers exist, display optional brand names and `/offers` links, and provide manual `Previous offers` / `Next offers` scroll controls without autoplay.
+- Added focused unit tests in [public-offers.test.mjs](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/tests/public-offers.test.mjs).
+
+## Changed files
+
+- `src/lib/storefront/data.ts`
+- `src/app/api/storefront/route.ts`
+- `src/components/storefront/browse-results.ts`
+- `src/components/storefront/browse.tsx`
+- `src/components/storefront/offer-card.tsx`
+- `src/components/storefront/ongoing-offers.tsx`
+- `src/app/(storefront)/offers/page.tsx`
+- `src/app/(storefront)/offers/loading.tsx`
+- `src/app/(storefront)/storefront.css`
+- `tests/public-offers.test.mjs`
+- `docs/DEVELOPMENT_STATUS.md`
+
+## Verification
+
+- `npm run lint`, `npm run typecheck`, `npx tsc --noEmit`, and `git diff --check` passed.
+- All 10 focused cases in `node --test tests/public-offers.test.mjs tests/public-catalogues.test.mjs` passed (covering `getOfferBrands`, `getOffers` date boundaries, banner eligibility, search/brand filtering, pagination, and `/api/storefront?collection=offers`).
+- `npx next build --webpack` passed and compiled `/offers` and `/api/storefront` as dynamic routes.
+- Headless Chromium (`chromium-1223`) verification against `next start` at `1280x800` (desktop) and `390x844` (mobile) passed: confirmed homepage banner hides when 0 eligible offers exist, zero horizontal overflow on desktop and mobile, `/offers` search, IST date rendering, missing-image placeholders, and `Browse <Brand> products` / `Browse products` links.
+
+## Remaining limitations and Phase 9 pre-deployment checks
+
+- Preserve all mandatory Phase 9 pre-deployment checks (real-session RLS across anon/non-admin/admin on an isolated Supabase project, authenticated Worker preview, 10 MB PDF upload/preview, IST schedule boundary transitions, production R2 CORS, and physical mobile device testing).
+
+## Next implementation step
+
+Stop after Phase 8C. Await approval before committing, pushing, deploying, or starting Phase 8D / Phase 9.
+
 # Phase 8B development status
 
 ## Completed

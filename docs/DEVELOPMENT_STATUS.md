@@ -1,3 +1,37 @@
+# Phase 9B.3 — Real-session Authentication and RLS Testing
+
+Real-session integration checks executed against isolated Supabase project `rahul-agencies-test` (`bjaoiwzjwralktrncked`) with no changes to application code, `rahul-agencies-catalogue` (`xfwsppmicankbaclrxnj`), or `rahul-agencies-media-dev`:
+
+1. **Environment isolation guard (`tests/helpers/env-guard.mjs`, `tests/env-guard.test.mjs`)**:
+   - `assertIsolatedTestEnvironment` verifies `NEXT_PUBLIC_SUPABASE_URL`, `R2_BUCKET_NAME`, `R2_PUBLIC_BASE_URL`, `ADMIN_EMAIL`, and `ADMIN_USER_ID` target only the isolated test resources and rejects development identifiers (`xfwsppmicankbaclrxnj`, `rahul-agencies-media-dev`).
+   - `node --test tests/env-guard.test.mjs`: `4/4` passed.
+
+2. **Real-session Supabase RLS & CRUD (`tests/rls-real-session.mjs`)**:
+   - Verified anonymous, authenticated non-admin (`test-user@example.com`), and authenticated administrator (`test-admin@example.com`) sessions via `signInWithPassword`.
+   - Verified public read access to seeded `categories` (`36`), `brands` (`42`), `store_settings` (`1`, `Rahul Agencies`), and `get_distinct_categories` / `get_distinct_brands` RPCs, plus rejection of `catalogue_private.admin_config` reads by anon/non-admin.
+   - Verified unauthorized `insert`/`update`/`delete` rejections for anon and non-admin across `categories`, `brands`, `products`, `company_catalogues`, `offers`, and `store_settings`.
+   - Verified authorized admin CRUD across `categories`, `brands`, `products`, `company_catalogues`, `offers`, and `store_settings`.
+   - Verified visibility rules: admin sees hidden catalogues and inactive/scheduled/expired offers; anon and non-admin see only active catalogues and currently active offers (`starts_at <= now <= ends_at`).
+   - Cleaned up all disposable test rows and restored `store_settings` (`36` categories, `42` brands, `0` products/catalogues/offers).
+
+3. **Real-browser Next.js admin auth & protected routes (`tests/admin-auth-real.mjs`)**:
+   - Executed headless Chromium (`chromium-1223`) against `next start` on `127.0.0.1:3100` using `.env.test.local` (leaving `.env.local` and `supabase/.temp/project-ref` untouched).
+   - Verified unauthenticated `GET` to `/admin`, `/admin/products`, `/admin/categories`, `/admin/brands`, `/admin/catalogues`, `/admin/offers`, and `/admin/settings` all redirect (`307`) to `/admin/login` with `Cache-Control: no-store`.
+   - Verified non-admin and invalid-password sign-in attempts return the generic rejection with zero `sb-*` session cookies.
+   - Verified valid test-admin sign-in sets session cookies, all 7 `/admin/*` routes return `200` with `Cache-Control: private, no-store`, `/admin` renders seeded `36`/`42` counts, authenticated `/admin/login` redirects to `/admin`, and `signOutAdmin` revokes access so `/admin` redirects back to `/admin/login`.
+
+4. **Remaining limitations (deferred to Phase 9B.4)**:
+   - Bucket-scoped R2 S3 credentials (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) for `rahul-agencies-media-test` require manual creation in Cloudflare Dashboard and entry into `.env.test.local` and `.dev.vars.test`.
+   - End-to-end R2 media upload/replacement/deletion and `npm run preview:worker` (OpenNext Worker runtime cookie rotation and `10 MB` PDF / `350 KB` offer poster uploads) are deferred to Phase 9B.4.
+
+# Phase 9B.2 — Isolated Integration Environment Provisioning
+
+- Provisioned isolated Supabase project `rahul-agencies-test` (`bjaoiwzjwralktrncked`, `ap-south-1`, Free plan) and applied canonical migrations `20261224000100_foundation.sql`, `20261224000200_queries.sql`, and `20261224000300_seed.sql` in timestamp order.
+- Verified `36` categories, `42` brands, `1` `store_settings` row, `rls_enabled = true` on all 7 tables, and all 12 RLS policies.
+- Disabled public Auth signup (`auth.enable_signup = false`), created confirmed test admin and non-admin Auth users, and provisioned `catalogue_private.admin_config` exclusively for the test administrator.
+- Provisioned isolated R2 bucket `rahul-agencies-media-test` (`APAC`, `Standard`), enabled test-only `r2.dev` public access and CORS, and verified disposable object upload/retrieval/deletion via Wrangler.
+- Prepared ignored `.env.test.local` and `.dev.vars.test` while preserving `.env.local` and `supabase/.temp/project-ref` (`xfwsppmicankbaclrxnj`).
+
 # Phase 9B.1 — Independent audit findings validation
 
 Audit findings validated against repository files, installed `next@16.5.3` docs, and `.next` build manifests (no application code modified):

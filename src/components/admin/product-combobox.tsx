@@ -5,7 +5,7 @@ import { findTaxonomyTargets, mutateTaxonomy } from "@/actions/taxonomy";
 import { TAXONOMY_NAME_LIMIT, taxonomy, type TargetResults, type TaxonomyKind, type TaxonomyOption } from "@/lib/admin/taxonomy";
 import { searchTerm } from "@/lib/storefront/query";
 
-export function ProductCombobox({ kind, value, recent, onChange, onCreating, fieldName, disabled = false }: {
+export function ProductCombobox({ kind, value, recent, onChange, onCreating, fieldName, disabled = false, allowClear = false }: {
   kind: TaxonomyKind;
   value: TaxonomyOption | null;
   recent: TaxonomyOption[];
@@ -13,6 +13,7 @@ export function ProductCombobox({ kind, value, recent, onChange, onCreating, fie
   onCreating?: (busy: boolean) => void;
   fieldName: string;
   disabled?: boolean;
+  allowClear?: boolean;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -138,7 +139,7 @@ export function ProductCombobox({ kind, value, recent, onChange, onCreating, fie
         }}>Retry search</button>}
         {canCreate && <button type="button" className="admin-button" disabled={disabled}
           onMouseDown={event => event.preventDefault()} onClick={create}>Create “{term}”</button>}
-        {!onCreating && value && <button type="button" className="admin-button" onClick={() => {
+        {(!onCreating || allowClear) && value && <button type="button" className="admin-button" onClick={() => {
           onChange(null);
           setQuery("");
           input.current?.focus();

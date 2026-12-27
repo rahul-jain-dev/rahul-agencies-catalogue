@@ -1,3 +1,85 @@
+# Phase 8B development status
+
+## Completed
+
+- Added offer poster media constants ([offer-poster.ts](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/lib/media/offer-poster.ts)) targeting WebP up to `1600px` longest edge and `350 KB` while preserving original aspect ratio without cropping.
+- Added server-only R2 offer poster lifecycle helpers ([offer-storage.ts](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/lib/admin/offer-storage.ts)), transactional save helper ([offer-save.ts](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/lib/admin/offer-save.ts)), and bounded multipart route ([route.ts](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/app/admin/offers/save/route.ts)) enforcing same-origin (`403`), `getAdmin()` (`401`), `Content-Length` + streaming byte cap (`413`), and still-WebP validation (`isStillWebP`).
+- Updated `changeOffer` in [offers.ts](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/actions/offers.ts) to safely delete offers with attached posters by deleting the database row first and then retiring unreferenced `offers/<uuid>.webp` objects from R2 (`retireOfferPoster`).
+- Preserves existing posters on metadata-only edits, cleans up newly uploaded posters on definite DB rejections, retains objects and logs reconciliation diagnostics on ambiguous DB responses, and protects shared `image_path` / `image_url` references before deletion.
+- Added [offer-poster-field.tsx](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/components/admin/offer-poster-field.tsx) (gallery upload, rear-camera `capture="environment"`, `compressWebP`, preview with missing-image fallback, replace/remove/keep-current controls, compression and upload progress) and integrated it with [offer-manager.tsx](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/components/admin/offer-manager.tsx) including list thumbnails with fallback icons.
+- Added focused tests in [offer-media.test.mjs](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/tests/offer-media.test.mjs) and updated [offer-management.test.mjs](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/tests/offer-management.test.mjs).
+
+## Changed files (Phase 8A + Phase 8B uncommitted)
+
+- `src/lib/media/offer-poster.ts`
+- `src/lib/admin/offer-storage.ts`
+- `src/lib/admin/offer-save.ts`
+- `src/app/admin/offers/save/route.ts`
+- `src/components/admin/offer-poster-field.tsx`
+- `src/lib/admin/offers.ts`
+- `src/lib/admin/offer-data.ts`
+- `src/actions/offers.ts`
+- `src/components/admin/offer-filters.tsx`
+- `src/components/admin/offer-manager.tsx`
+- `src/components/admin/product-combobox.tsx`
+- `src/app/admin/(protected)/offers/page.tsx`
+- `src/app/admin/(protected)/admin.css`
+- `tests/offer-management.test.mjs`
+- `tests/offer-media.test.mjs`
+- `docs/DEVELOPMENT_STATUS.md`
+
+## Verification
+
+- `npm run lint`, `npm run typecheck`, `npx tsc --noEmit`, and `git diff --check` passed.
+- All 12 cases in `node --test tests/offer-media.test.mjs tests/offer-management.test.mjs` passed (covering poster validation, 1600px / 350 KB limits, multipart route auth/origin/size caps, upload/replace/remove, shared-media protection, definite-rejection cleanup, ambiguous-save retention, and versioned deletion).
+- Disposable `offers/<uuid>.webp` upload, signed GET, public HTTPS GET (`image/webp`), and DELETE (`404` verified) passed on the development R2 bucket without modifying production database records.
+
+## Remaining limitations and Phase 8C scope
+
+- Public `/offers` and storefront banner updates, plus authenticated browser verification of `/admin/offers` (including mobile camera capture and poster upload in Worker preview), remain pending for Phase 8C / Phase 9.
+
+## Next implementation step
+
+Stop after Phase 8B. Await approval before committing, pushing, deploying, or starting Phase 8C.
+
+# Phase 8A development status
+
+## Completed
+
+- Replaced the deferred `/admin/offers` placeholder with the full protected offers management route ([page.tsx](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/app/admin/(protected)/offers/page.tsx)), `OfferManager`, `OfferFilters`, `saveOffer` / `changeOffer` Server Actions, and Postgres-backed `getAdminOffers` queries.
+- Supports creating, editing, publishing/hiding, and deleting offers with `title`, optional `subtitle` (description), optional `badge_text`, optional `brand_id` (via reusable `ProductCombobox` with inline brand creation and `allowClear`), optional `starts_at` / `ends_at` interpreted in `Asia/Kolkata` (IST) and stored in UTC, `is_active`, and `show_on_banner`.
+- Derives `active`, `scheduled`, `expired`, and `hidden` statuses from `is_active`, `starts_at`, and `ends_at` without redundant database columns (`getOfferStatus`).
+- Enforces server-side Zod validation, `ends_at >= starts_at` date-range checks, `requireAdmin()`, Supabase RLS, and `updated_at` optimistic concurrency checks.
+- Preserves existing poster `image_url` / `image_path` references during edits and blocks deletion of offers that have attached poster media until Phase 8B media cleanup is implemented.
+- Added search by offer title, status filtering (`All`, `Active`, `Scheduled`, `Expired`, `Hidden`), optional brand filtering, 24-per-page pagination with HTTP 416 count recovery, destructive delete confirmation dialog, and responsive desktop/mobile styles in `admin.css`.
+
+## Changed files
+
+- `src/lib/admin/offers.ts`
+- `src/lib/admin/offer-data.ts`
+- `src/actions/offers.ts`
+- `src/components/admin/offer-filters.tsx`
+- `src/components/admin/offer-manager.tsx`
+- `src/components/admin/product-combobox.tsx`
+- `src/app/admin/(protected)/offers/page.tsx`
+- `src/app/admin/(protected)/admin.css`
+- `tests/offer-management.test.mjs`
+- `docs/DEVELOPMENT_STATUS.md`
+
+## Verification
+
+- `npm run lint`, `npm run typecheck`, `npx tsc --noEmit`, and `git diff --check` passed.
+- All 7 focused cases in `node --test tests/offer-management.test.mjs` passed (covering IST datetime conversion, invalid calendar/range rejection, derived offer statuses, admin authorization, version-checked save/edit preserving media columns, visibility toggles, media-deletion guard, title/status/brand filtering, and 416 count recovery; Node emitted its TypeScript module-type warning).
+
+## Remaining limitations and Phase 8B scope
+
+- Poster image uploads (`offers/` R2 prefix), poster previews, and R2 media cleanup on offer replacement/deletion are deferred to Phase 8B.
+- Public `/offers` and storefront banner updates, plus authenticated browser verification of `/admin/offers` against a real session, remain pending for Phase 8B / Phase 9.
+
+## Next implementation step
+
+Stop after Phase 8A. Await approval before committing, pushing, deploying, or starting Phase 8B.
+
 # Phase 7D security and integration review
 
 ## Findings

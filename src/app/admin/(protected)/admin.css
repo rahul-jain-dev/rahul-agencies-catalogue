@@ -260,11 +260,14 @@
 .admin-product-row .admin-product-availability[data-in-stock="false"] { color: var(--out); }
 .admin-product-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .admin-product-row-actions p { flex-basis: 100%; }
-.admin-catalogue-row p { color: var(--secondary); font-size: 14px; overflow-wrap: anywhere; }
+.admin-catalogue-row p, .admin-offer-row p { color: var(--secondary); font-size: 14px; overflow-wrap: anywhere; }
 .admin-catalogue-row a { margin-top: 6px; }
 .admin-catalogue-description { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.admin-catalogue-row .admin-catalogue-status { font-weight: 700; }
-.admin-catalogue-status[data-active="true"] { color: var(--positive); }
+.admin-catalogue-row .admin-catalogue-status, .admin-offer-row .admin-offer-status { font-weight: 700; }
+.admin-catalogue-status[data-active="true"], .admin-offer-status[data-status="active"] { color: var(--positive); }
+.admin-offer-status[data-status="scheduled"] { color: var(--accent); }
+.admin-offer-status[data-status="expired"] { color: var(--out); }
+.admin-offer-note { color: var(--secondary); font-size: 14px; }
 
 @media (min-width: 720px) {
   .admin-taxonomy-toolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -273,7 +276,7 @@
 @media (min-width: 1100px) {
   .admin-taxonomy-row { grid-template-columns: minmax(0, 1fr) auto 211px; }
   .admin-product-row { grid-template-columns: minmax(0, 1fr) minmax(110px, auto) minmax(200px, 38%); }
-  .admin-catalogue-row { grid-template-columns: minmax(0, 1fr) auto minmax(200px, 30%); }
+  .admin-catalogue-row, .admin-offer-row { grid-template-columns: minmax(0, 1fr) auto minmax(200px, 30%); }
   .admin-taxonomy-actions { justify-content: flex-end; }
 }
 

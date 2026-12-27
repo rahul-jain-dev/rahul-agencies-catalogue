@@ -1,5 +1,6 @@
 import { saveOfferWithMedia } from "@/lib/admin/offer-save";
 import { getAdmin } from "@/lib/auth/admin";
+import { isSameOriginRequest } from "@/lib/auth/origin";
 import { offerBodyMaxBytes, offerPosterLimitMessage } from "@/lib/media/offer-poster";
 
 function reply(message: string, status: number) {
@@ -7,11 +8,7 @@ function reply(message: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  const url = new URL(request.url);
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
-  const protocol = request.headers.get("x-forwarded-proto") ?? url.protocol.slice(0, -1);
-  if (origin !== `${protocol}://${host}`) return reply("Reload the admin page and submit from the same site.", 403);
+  if (!isSameOriginRequest(request)) return reply("Reload the admin page and submit from the same site.", 403);
 
   const admin = await getAdmin();
   if (!admin) return reply("Sign in again before saving the offer.", 401);

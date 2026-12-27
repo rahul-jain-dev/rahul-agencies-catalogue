@@ -1,3 +1,34 @@
+# Phase 9B.4 — Cloudflare Worker Runtime and End-to-End Integration Testing (Non-R2 Complete)
+
+Cloudflare Worker preview (`wrangler dev` via OpenNext) and end-to-end non-R2 workflows were verified against isolated `rahul-agencies-test` (`bjaoiwzjwralktrncked`), with `.env.local`, `rahul-agencies-catalogue` (`xfwsppmicankbaclrxnj`), and `rahul-agencies-media-dev` preserved:
+
+1. **Checkpoint & CI**:
+   - Committed and pushed Phase 9B.2/9B.3 checkpoint `44975da` (`test: verify isolated authentication and database security`); GitHub Actions CI run `52151670298` passed (`lint`, `typecheck`, `build`, `build:worker`).
+
+2. **Confirmed Worker runtime defect & fix (`src/lib/auth/origin.ts`)**:
+   - **Defect**: `wrangler dev` injects `x-forwarded-proto: https` on local `http://127.0.0.1:8787`, causing the previous `origin !== ${protocol}://${host}` check in `src/app/admin/catalogues/save/route.ts` and `src/app/admin/offers/save/route.ts` to reject valid same-origin saves with `403`.
+   - **Fix**: Extracted `isSameOriginRequest` (`src/lib/auth/origin.ts`) to allow loopback HTTP when `request.url` is `http:` while strictly rejecting cross-origin requests, missing/malformed origins, and spoofed `x-forwarded-host`/`x-forwarded-proto` headers.
+   - **Regression tests (`tests/origin-csrf.test.mjs`)**: Verified valid local Worker same-origin, valid production HTTPS (direct and TLS-proxied), cross-origin, missing/malformed origin, and spoofed forwarded header rejections.
+
+3. **Successful Cloudflare Worker workflows (`tests/worker-e2e.mjs`)**:
+   - `0`: Wrangler Worker preview ready on `127.0.0.1:8787` using `.dev.vars.test`.
+   - `1`: Unauthenticated `/admin/*` routes redirect (`307`) to `/admin/login` with `Cache-Control: no-store`.
+   - `2`: Unauthorized Server Actions (`saveProduct`, `changeProduct`) and multipart POSTs (`/admin/catalogues/save`, `/admin/offers/save`, including cross-origin `403`) rejected.
+   - `3`: Worker admin sign-in, all 7 `/admin/*` routes (`200`, `private, no-store`), session persistence, and real access-token refresh/rotation passed.
+   - `4`: E2E category, brand, and product creation and public storefront search/modal passed.
+   - `5`: E2E external-link catalogue creation and public `/catalogues` verification passed.
+   - `6`: E2E multiple active homepage offers and IST scheduled/expired visibility passed.
+   - `7`: E2E store settings update, `/about` reflection, and restoration passed.
+   - `8`: Worker sign-out and post-sign-out route protection passed.
+   - Updated `tests/worker-e2e.mjs` with cross-platform test-owned process-tree cleanup (`taskkill /PID ... /T /F` on Windows, `SIGTERM` elsewhere).
+   - Verified `rahul-agencies-test` returned to clean seed state (`36` categories, `42` brands, `1` `store_settings` with `about_description: null`, `0` products/catalogues/offers).
+
+4. **Pending runtime verification**:
+   - **R2 media E2E (blocked on manual credentials)**: Bucket-scoped R2 S3 credentials (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) for `rahul-agencies-media-test` are still placeholders in `.env.test.local` and `.dev.vars.test`. Product image upload/replacement/deletion, `10 MiB` catalogue PDF + image + cover replacement/removal/source switching, offer poster upload/replacement/deletion, and CORS download verification remain deferred until those credentials are provided.
+   - **Final Worker origin validation**: The hardened `isSameOriginRequest` logic (rejecting spoofed `x-forwarded-host`/`x-forwarded-proto` headers) is verified by unit tests (`tests/origin-csrf.test.mjs`) and typecheck/build; live `wrangler dev` runtime re-verification of the hardened check remains pending.
+   - **Process cleanup verification**: `stopProcessTree` (`taskkill /PID ... /T /F` on Windows) in `tests/worker-e2e.mjs` remains pending live `wrangler dev` exit verification.
+   - **Physical-device testing**: Mobile camera/gallery uploads and physical-device responsive verification remain pending.
+
 # Phase 9B.3 — Real-session Authentication and RLS Testing
 
 Real-session integration checks executed against isolated Supabase project `rahul-agencies-test` (`bjaoiwzjwralktrncked`) with no changes to application code, `rahul-agencies-catalogue` (`xfwsppmicankbaclrxnj`), or `rahul-agencies-media-dev`:

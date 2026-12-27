@@ -1,3 +1,39 @@
+# Phase 9B.1 — Independent audit findings validation
+
+Audit findings validated against repository files, installed `next@16.5.3` docs, and `.next` build manifests (no application code modified):
+
+1. **Proxy registration — REJECTED (runtime Worker check retained)**:
+   - Installed Next.js 16 documentation (`node_modules/next/dist/docs/app/api-reference/file-conventions/proxy.md` and `getting-started/proxy.md`) confirms `middleware` is deprecated in favor of `proxy.ts` exporting `proxy`.
+   - `src/proxy.ts` exports `proxy` and `config = { matcher: ["/admin/:path*"] }`. Generated `.next/server/functions-config-manifest.json` registers `"/_middleware"` (`runtime: "nodejs"`) with matcher `"/admin/:path*"`, and `next build` reports `ƒ Proxy (Middleware)`.
+   - OpenNext Worker runtime session-rotation compatibility still requires live Worker preview verification (`npm run preview:worker`).
+
+2. **Authentication & sign-in CSRF — REJECTED (runtime Worker check retained)**:
+   - `src/proxy.ts` refreshes cookies via `supabase.auth.getClaims()` and sets `Cache-Control: private, no-store, max-age=0`.
+   - `src/lib/supabase/server.ts` (`createRequestSupabase`) stages cookies and commits them only after `signInAdmin` / `signOutAdmin` succeeds (`src/actions/admin-auth.ts`).
+   - `src/lib/auth/admin.ts` (`requireAdmin`, `verifyAdmin`) independently calls `client.auth.getUser()` and checks UID, normalized email, confirmation, `!is_anonymous`, and ban status.
+   - Next.js 16 Server Actions enforce built-in `Origin` vs `Host` CSRF checks; multipart `POST` routes (`/admin/catalogues/save`, `/admin/offers/save`) explicitly validate `origin === ${protocol}://${host}`. Additional sign-in origin validation is unnecessary.
+
+3. **Offer caching — REJECTED as code defect (CDN config deferred to deployment)**:
+   - `src/app/(storefront)/layout.tsx` sets `export const dynamic = "force-dynamic"`, `publicClient()` (`src/lib/storefront/data.ts`) uses `cache: "no-store"`, `/api/storefront` returns `Cache-Control: no-store`, and mutations revalidate `/` and `/offers`.
+   - Server responses are always fresh; an already-open browser tab keeps its rendered DOM until navigation, search, or reload.
+   - Production Cloudflare CDN rules must not override origin `Cache-Control` to cache HTML/RSC/API responses for `/`, `/offers`, or `/api/storefront`.
+
+4. **Search semantics — REJECTED**:
+   - `catalogueSearch` (`src/lib/storefront/query.ts`) and `titlePattern` (`src/lib/admin/offer-data.ts`) use PostgREST `imatch` (`~*` POSIX regex), not SQL `ILIKE`/`LIKE`. Existing regex metacharacter and PostgREST quote escaping is correct.
+
+5. **Media security — CONFIRMED (documented boundary)**:
+   - Hidden offers and catalogues are excluded by PostgreSQL RLS (`read_catalogues`, `read_offers`) and explicit server filters.
+   - Public R2 URLs are unauthenticated public assets, not private or access-controlled.
+   - `isCataloguePdf` (`src/lib/media/catalogue-media.ts`) and `isStillWebP` (`src/lib/media/webp.ts`) validate container/header/dimension/size structure, not full decoding or malware scanning.
+
+6. **Isolated integration setup plan (for approval; no resources provisioned)**:
+   - Create a separate isolated Supabase project (`rahul-agencies-test`) with public Auth signup disabled.
+   - Apply `supabase/migrations/20261224000100_foundation.sql`, `20261224000200_queries.sql`, and `20261224000300_seed.sql` in order.
+   - Create two confirmed email/password users in Auth: one test admin and one ordinary non-admin user.
+   - Insert only the test admin's UID and normalized email into `catalogue_private.admin_config` (`docs/DATABASE.md`).
+   - Point local `.env.local` (and `.dev.vars` for `preview:worker`) to the isolated Supabase project and `rahul-agencies-media-dev` R2 bucket.
+   - Run real-session RLS checks (anon, non-admin, admin), `10 MB` PDF + `350 KB` offer poster uploads, IST schedule checks, and `preview:worker` verification, cleaning up all disposable R2 objects afterward.
+
 # Phase 8D development status (Phase 8 complete)
 
 ## Completed & verified

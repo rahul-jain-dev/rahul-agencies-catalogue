@@ -138,6 +138,12 @@ set local role authenticated;
 set local request.jwt.claims = '{"role":"authenticated","sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","email":"owner@example.invalid"}';
 select checkpoint_test.require(not catalogue_private.is_admin(), 'missing configuration');
 select checkpoint_test.reject($$insert into public.brands(name) values ('Denied')$$, '42501');
+select checkpoint_test.reject($sql$
+  insert into public.products(name, brand_id, category_id, mrp, selling_price)
+  select 'Authorization fixture', b.id, c.id, 92, 90
+  from public.brands b cross join public.categories c
+  where b.name = 'Colgate-Palmolive' and c.name = 'Oral Care (Toothpaste & Brushes)'
+$sql$, '42501');
 reset role;
 insert into catalogue_private.admin_config(user_id,email)
 values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner@example.invalid');
@@ -158,6 +164,18 @@ set local request.jwt.claims = '{"role":"authenticated","sub":"aaaaaaaa-aaaa-4aa
 select checkpoint_test.require(catalogue_private.is_admin(), 'matching UID and normalized email');
 select checkpoint_test.reject('select * from catalogue_private.admin_config','42501');
 select checkpoint_test.reject('delete from catalogue_private.admin_config','42501');
+
+savepoint authorized_product_insert;
+insert into public.products(name, brand_id, category_id, mrp, selling_price, image_url, image_path)
+select 'Authorization fixture', b.id, c.id, 92, 90,
+  'https://example.invalid/products/00000000-0000-4000-8000-000000000001.webp',
+  'products/00000000-0000-4000-8000-000000000001.webp'
+from public.brands b cross join public.categories c
+where b.name = 'Colgate-Palmolive' and c.name = 'Oral Care (Toothpaste & Brushes)';
+select checkpoint_test.require(
+  (select count(*) = 1 from public.products where name = 'Authorization fixture' and image_path is not null),
+  'matching admin can insert a product with a photo');
+rollback to savepoint authorized_product_insert;
 
 select checkpoint_test.reject($$insert into public.brands(name) values ('  anCHor ')$$,'23505');
 select checkpoint_test.reject($$insert into public.categories(name) values (' Bath SOAPS  ')$$,'23505');
@@ -181,6 +199,56 @@ select checkpoint_test.reject($$update public.products set image_url='https://ex
 select checkpoint_test.reject($$update public.products set image_path='products/../other.webp',
   image_url='https://example.invalid/products/../other.webp'$$,'23514');
 update public.products set mrp=0, selling_price=0 where name='Item 1';
+
+savepoint product_management;
+do $$
+declare
+  row_id uuid;
+  row_version timestamptz;
+  affected integer;
+begin
+  select id into strict row_id from public.products where name = 'Item 1';
+  update public.products set name = 'Edited product', in_stock = true
+    where id = row_id and updated_at = '-infinity';
+  get diagnostics affected = row_count;
+  perform checkpoint_test.require(affected = 0, 'stale product edit affects no rows');
+
+  select updated_at into row_version from public.products where id = row_id;
+  update public.products set name = 'Edited product', in_stock = true
+    where id = row_id and updated_at = row_version;
+  perform checkpoint_test.require(
+    (select total_count = 1 from public.search_products('Edited product', p_in_stock => true)),
+    'product edit and stock update reflected in search');
+
+  update public.products set image_path = 'products/00000000-0000-4000-8000-000000000001.webp',
+    image_url = 'https://example.invalid/products/00000000-0000-4000-8000-000000000001.webp'
+    where id = row_id returning updated_at into row_version;
+  perform checkpoint_test.reject($sql$
+    update public.products set selling_price = -1,
+      image_path = 'products/00000000-0000-4000-8000-000000000002.webp',
+      image_url = 'https://example.invalid/products/00000000-0000-4000-8000-000000000002.webp'
+    where name = 'Edited product'
+  $sql$, '23514');
+  perform checkpoint_test.require(
+    (select image_path like '%000001.webp' from public.products where id = row_id),
+    'failed replacement leaves original product media linked');
+
+  update public.products set image_path = 'products/00000000-0000-4000-8000-000000000002.webp',
+    image_url = 'https://example.invalid/products/00000000-0000-4000-8000-000000000002.webp'
+    where id = row_id and updated_at = row_version returning updated_at into row_version;
+  perform checkpoint_test.require(
+    (select total_count = 1 and items->0->>'image_path' like '%000002.webp' from public.search_products('Edited product')),
+    'storefront search returns the saved replacement image');
+
+  delete from public.products where id = row_id and updated_at = '-infinity';
+  get diagnostics affected = row_count;
+  perform checkpoint_test.require(affected = 0, 'stale delete preserves a row with stored media');
+
+  delete from public.products where id = row_id and updated_at = row_version;
+  get diagnostics affected = row_count;
+  perform checkpoint_test.require(affected = 1, 'product with media can be deleted at the expected version');
+end $$;
+rollback to savepoint product_management;
 
 insert into public.company_catalogues(brand_id,title,file_type,file_url,is_active)
 select b.id, v.title, 'link', 'https://example.invalid/file', v.active

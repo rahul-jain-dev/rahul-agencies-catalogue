@@ -1,0 +1,56 @@
+# Phase 6 development status
+
+## Production verification and provisioning
+
+- An authenticated product save reached Supabase after Auth verification, image validation and R2 upload, then returned SQLSTATE `42501`. Product actions use the verified, cookie-backed client and report safe database error codes.
+- A read-only owner check confirmed the root cause on the linked production project. `catalogue_private.admin_config` has **zero rows**. The Auth UID exists, the normalized email matches `.env.local`, and the user is confirmed, undeleted, and unbanned. The installed `is_admin()` body matches the foundation migration and returns false with an empty assignment. The signed-in admin also reported an empty Brands page.
+- All three migration versions are recorded remotely. Product RLS is enabled. The installed authenticated `admin_manage` policy uses `is_admin()` in both predicates and covers INSERT, UPDATE and DELETE. The `read_products` policy allows SELECT for both API roles. The authenticated role has the expected table grants and function execute permission, and neither API role can read the private admin table. The anonymous role lacks mutation grants and function execute permission.
+- The [guarded missing-assignment INSERT](DATABASE.md#correction-after-approval) ran on the linked production project after explicit approval and created one row. The follow-up owner read confirmed that the assignment UID and email both match `.env.local` and the eligible Auth record. The function, policies, grants, and migration history matched the pre-change read.
+- In read-only requests to the configured Supabase project, the anonymous role received HTTP 200 from product search and HTTP 401 with SQLSTATE `42501` from both admin usage queries.
+- Isolated PostgreSQL reproduced the product insert denial with no admin assignment. With the matching assignment it allowed product creation with and without photo metadata, editing, and deletion. Anonymous and ordinary authenticated mutations were denied. A live R2 test with an isolated PostgreSQL `42501` rejection verified that the uploaded object was removed. The diagnostic and both correction statements were tested against the isolated schema.
+- After the assignment was created, the administrator saved the intended `Colgate 100gm` product with a photo. A read of the live storefront returned exactly one match at MRP ₹92, selling price ₹90 and in stock. Its public R2 URL returned HTTP 200 and a valid 10,942-byte WebP. Chromium decoded the 400 × 400 image on the actual storefront at 390px and 1280px viewport widths.
+- The create without a photo, edit, delete and ordinary authenticated non-admin mutation cases passed in isolated SQL tests with simulated request claims. They still need a separate end-to-end pass with real sessions against an approved test project. No disposable products were written to production.
+
+## Interrupted work reviewed
+
+The working tree already had a product creation action, a paginated search by product or brand name, searchable taxonomy comboboxes, inline creation that returned the saved row, recent choices derived from existing products, Save & Add Another, and duplicate drafts. The list and form had initial responsive styling. Edit, confirmed delete, quick stock changes, brand/category/stock filters, and live discount feedback were missing. The existing Supabase search function already supported the requested filters.
+
+## Completed functionality
+
+- Add and edit products with validated INR prices, automatic discount feedback, and stock status. The server rejects selling prices above MRP. Edit and stock actions check the row version so stale submissions cannot overwrite a newer change.
+- Confirm deletion for products with or without photos. A product change commits in Supabase before the server retires its previous stored photo.
+- Search by product or brand name and combine brand, category, and stock filters. Supabase returns 24 products per page with an exact count. Pagination keeps the active filters.
+- Type to search for brands and categories and select with the keyboard or pointer. Inline creation saves the new taxonomy row to Supabase and selects the returned row. Recent options come from recent product creation and successful saves during the open product management session.
+- Save & Add Another clears the product fields, keeps the selected brand and category, and returns focus to the product name. Duplicate Product prefills an unsaved draft with the original product details and stock status. The draft creates a separate product on save, with its own ID.
+- Use a stacked mobile form and list and a two-column form and compact list on wider screens. Existing safe HTTPS image URLs are used for list thumbnails.
+- Choose a gallery photo or request rear-camera capture. Preview, replace, or remove the photo before saving. Browser canvas encoding preserves the decoded orientation and aspect ratio, and emits still WebP with a maximum 800px edge and 150,000 bytes. The form shows compression progress, an upload/save indicator, and actionable errors.
+- Use a server-only S3-compatible R2 adapter with immutable, randomly generated object keys. Product actions verify the administrator, validate WebP signatures, chunk framing and dimensions, and write the URL and key together. The server checks for remaining product references before retiring an old object. Duplicate drafts start without a copied object reference.
+- Clean up newly uploaded objects after a confirmed database rejection. An unconfirmed write preserves the object and logs its key and product ID for reconciliation. Storage failures are reported to the admin after bounded request retries. Existing objects outside the configured media location are left in storage.
+
+## Pending functionality
+
+Store logo upload remains pending. Product cleanup has bounded retries and server diagnostics. A durable reconciliation job is still pending. Before manually deleting a logged object, check whether its exact key is linked to a product. A previously cached public image can remain visible until its cache expires. Validation on the server checks the WebP container and frame headers. The browser performs image decoding. Camera behavior still needs a physical phone test.
+
+## Verification
+
+- `npm run lint`, `npm run typecheck`, `npx tsc --noEmit`, and `npm run build` passed. The production build compiled the dynamic `/admin/products` route.
+- `npm run build:worker` and local Worker preview passed. The protected routes remained dynamic in the clean Worker build. A scan verified that neither R2 credential appeared in generated client assets or the Worker environment bundle. OpenNext emitted Windows, compatibility date, and experimental Node middleware warnings. Wrangler's preview log and registry were redirected to ignored workspace paths.
+- Nine focused Node tests passed. They cover price and URL state, Supabase row versions, safe database error responses, accepted still WebPs and color profiles, and rejection of malformed, animated, oversized or out-of-bounds images. Run `node --test tests/product-management.test.mjs tests/product-photo.test.mjs`.
+- `node supabase/build-schema.mjs --check` and the offline PostgreSQL suites passed for both migrations and the bootstrap schema. The SQL fixtures exercise rejected photo replacement, preservation of the original photo after rejection, storefront search returning the new image metadata, and version-checked deletion.
+- A live R2 test in `rahul-agencies-media-dev` passed signed upload, signed retrieval, public HTTPS retrieval, byte equality, and deletion verified by signed HTTP 404. Re-run with `node --env-file=.env.local tests/r2-smoke.mjs rahul-agencies-media-dev`.
+- The storage adapter also passed a real upload, signed read, and delete in a local Workerd fixture using the project's compatibility date and flags. The fixture supplied credentials as runtime bindings and verified signed HTTP 404 after deletion.
+- A separate test using disposable R2 objects and isolated PostgreSQL passed failed-save cleanup, replacement, preservation of shared objects until the last SQL reference was gone, and storage cleanup after deleting the replacement's product. Its SQL fixture tests the production lifecycle helpers. It does not exercise Supabase Auth. Re-run `node --env-file=.env.local tests/r2-lifecycle.mjs rahul-agencies-media-dev <PGlite-prefix>`.
+- An isolated Chromium fixture rendered the product form at 390px and 1280px, checked the rear-camera input attribute, and converted a 1200 × 600 JPEG with EXIF rotation to a correctly oriented 400 × 800 WebP within 150 KB. The browser output passed the server validator, and preview removal passed. The actual storefront image component loaded and decoded a disposable R2 object in the same fixture. No product was inserted into the live storefront for this check.
+- Local Next.js and the full Worker preview rejected anonymous multipart photo saves and product deletion actions with a sign-in redirect. Run `node tests/media-auth-smoke.mjs http://127.0.0.1:3176` against a local production build or pass the local Worker preview URL.
+- The production admin save with a photo was verified above. The remaining real-session security checks belong on an isolated Supabase project. Physical-device rear camera capture still needs a phone test.
+
+## External configuration
+
+1. Local Next.js uses the four existing R2 settings and `R2_PUBLIC_BASE_URL` in ignored `.env.local`. The adapter derives the standard S3 endpoint from `R2_ACCOUNT_ID`. Set `R2_S3_ENDPOINT` only when an account-specific jurisdiction override is needed. Use **Object Read & Write** credentials scoped to the bucket. [Cloudflare R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
+2. The browser uses the configured asset URL. The development bucket uses its `r2.dev` URL. Production requires an approved custom asset domain or a controlled Worker read endpoint. [Cloudflare R2 public buckets and custom domains](https://developers.cloudflare.com/r2/buckets/public-buckets/)
+3. Build Worker artifacts from a clean environment without credential-bearing Next.js dotenv files. OpenNext 1.21.2 copies these files' variables into the Worker server bundle. Provide public Supabase build settings through the build environment, and provide R2 settings to the Worker at runtime through ignored `.dev.vars` for local preview or server-side Worker secrets for an approved deployment.
+4. For every new environment, provision the confirmed Auth user and insert its matching UUID and normalized email into `catalogue_private.admin_config`. The migrations leave the singleton empty. Set the same values in `ADMIN_USER_ID` and `ADMIN_EMAIL` and verify the match before using admin writes. [Authentication](AUTHENTICATION.md) · [Database provisioning](DATABASE.md#connecting-a-real-project-after-approval)
+
+## Remaining verification
+
+On an isolated Supabase project, verify a real admin session can create without a photo, edit, replace or remove a photo, and delete a product. Verify that a real non-admin session cannot mutate products and that auth and uploads work in Worker preview with runtime secrets. On a physical phone, verify rear camera capture and save. The viewport checks used Chromium emulation.

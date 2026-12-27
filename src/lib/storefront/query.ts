@@ -7,8 +7,8 @@ export type SearchParams = Record<string, string | string[] | undefined>;
 export type Filters = { q: string; brand: string; category: string };
 export const emptyFilters: Filters = { q: "", brand: "", category: "" };
 
-export function searchTerm(value: string) {
-  return value.replace(/\p{Cc}/gu, " ").trim().slice(0, SEARCH_LIMIT).replace(/[\uD800-\uDFFF]/gu, "");
+export function searchTerm(value: string, limit = SEARCH_LIMIT) {
+  return value.replace(/\p{Cc}/gu, " ").trim().slice(0, limit).replace(/[\uD800-\uDFFF]/gu, "");
 }
 
 function first(value: SearchParams[string]) {

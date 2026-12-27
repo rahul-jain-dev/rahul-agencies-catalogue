@@ -28,8 +28,9 @@ export async function getTaxonomyPage(client: SupabaseClient, kind: TaxonomyKind
   return result.success ? { entries: result.data, total } : null;
 }
 
-export async function getTaxonomyTargets(client: SupabaseClient, kind: TaxonomyKind, id: string, q: string): Promise<TargetResults> {
-  let query = client.from(kind).select("id,name").neq("id", id);
+export async function getTaxonomyTargets(client: SupabaseClient, kind: TaxonomyKind, id: string | null, q: string): Promise<TargetResults> {
+  let query = client.from(kind).select("id,name");
+  if (id) query = query.neq("id", id);
   if (q) query = query.filter("name", "imatch", literalPattern(q));
   const { data, error } = await query.order("name").order("id").limit(PAGE_SIZE + 1);
   const result = option.array().safeParse(data);

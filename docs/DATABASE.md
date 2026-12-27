@@ -60,7 +60,7 @@ Pass typed RPC arguments. Search matches literal case-insensitive substrings in 
 
 1. Confirm the intended project reference and recovery point. Use the [Supabase migration workflow](https://supabase.com/docs/guides/deployment/database-migrations) with a trusted operator account. Initialize local CLI configuration if needed. Link the approved project, compare local and remote migration history, inspect the pending versions in a dry run and apply only approved versions in timestamp order. Verify all three versions and initial counts. Keep the CLI's local state and credentials out of Git.
 2. Disable public signup in Auth. Provision and confirm the single email/password administrator manually. Record the Auth user UUID and normalized email in the server secret store. Use the project URL and publishable key for `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. For local development copy the placeholder names to ignored `.env.local`. Supply `ADMIN_USER_ID` and `ADMIN_EMAIL` only to the server. Keep real values out of migrations, logs and source control.
-3. As database owner, bind the same UID and normalized email to the following parameterized statement using a trusted SQL client. The parameters are the UID and email in that order. Require exactly one row inserted. A conflict indicates an existing assignment and requires review.
+3. Provision `catalogue_private.admin_config` in every environment before enabling admin use. The migrations intentionally leave it empty. As database owner, bind the same UID and normalized email to the following parameterized statement using a trusted SQL client. The parameters are the UID and email in that order. Require exactly one row inserted. A conflict indicates an existing assignment and requires review.
 
 ```sql
 insert into catalogue_private.admin_config (user_id, email)
@@ -74,6 +74,93 @@ where id = $1::uuid
 ```
 
 4. Verify authorization with a fresh session. To revoke access remove the private assignment as owner, invalidate sessions and clear the server values. Deleting the Auth user also removes the assignment. For a replacement, verify the new identity before provisioning again. Coordinate both configurations while admin access is disabled.
+
+## Diagnose a product save rejected with SQLSTATE 42501
+
+Open the SQL Editor in the same project as `NEXT_PUBLIC_SUPABASE_URL` using an owner account. Replace the placeholders privately with the matching values from `.env.local`. These queries return identity match flags, policy definitions and grants. Keep the actual UUID and email out of shared output.
+
+```sql
+with expected as (
+  select '<ADMIN_USER_ID>'::uuid as user_id, lower(btrim('<ADMIN_EMAIL>')) as email
+)
+select
+  exists (select 1 from auth.users u where u.id = e.user_id) as auth_uid_exists,
+  exists (select 1 from auth.users u where u.id = e.user_id
+    and lower(btrim(u.email)) = e.email) as auth_email_matches,
+  exists (select 1 from auth.users u where u.id = e.user_id
+    and lower(btrim(u.email)) = e.email and u.email_confirmed_at is not null
+    and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now())) as auth_user_eligible,
+  exists (select 1 from catalogue_private.admin_config) as admin_config_exists,
+  exists (select 1 from catalogue_private.admin_config c where c.singleton
+    and c.user_id = e.user_id and c.email = e.email) as admin_config_matches
+from expected e;
+
+select pg_get_functiondef(to_regprocedure('catalogue_private.is_admin()')) as admin_function;
+
+select relrowsecurity as rls_enabled, relforcerowsecurity as rls_forced
+from pg_class where oid = to_regclass('public.products');
+
+select policyname, permissive, cmd, roles, qual, with_check
+from pg_policies where schemaname = 'public' and tablename = 'products'
+order by policyname;
+
+select r as role, has_table_privilege(r, 'public.products', 'SELECT') as can_select,
+  has_table_privilege(r, 'public.products', 'INSERT') as can_insert,
+  has_table_privilege(r, 'public.products', 'UPDATE') as can_update,
+  has_table_privilege(r, 'public.products', 'DELETE') as can_delete,
+  has_schema_privilege(r, 'catalogue_private', 'USAGE') as private_schema_usage,
+  has_function_privilege(r, to_regprocedure('catalogue_private.is_admin()'), 'EXECUTE') as can_call_admin_function
+from unnest(array['anon', 'authenticated']) as roles(r);
+
+select to_regclass('supabase_migrations.schema_migrations') is not null as has_cli_history;
+```
+
+If `has_cli_history` is true, check the recorded versions. A manually bootstrapped database can have matching schema objects with no CLI entries, so compare the installed objects before considering any changes to migration history.
+
+```sql
+select version from supabase_migrations.schema_migrations
+where version in ('20261224000100', '20261224000200', '20261224000300')
+order by version;
+```
+
+The expected product policies are `admin_manage` for ALL operations by the authenticated role using `catalogue_private.is_admin()`, and `read_products` for SELECT by both API roles. The authenticated role has table write grants subject to RLS. To check the actual signed-in session without performing a write, open the first page of Admin → Brands with search cleared. When the installed `get_brand_usage()` definition matches the migration, a zero-row result without an error and with existing public brands means the helper rejected that session. The same check is available under Admin → Categories.
+
+### Correction after approval
+
+Run the applicable statement only after confirming that the intended Auth user is eligible and you have approval for the remote change. Each statement changes at most the singleton admin assignment. An empty result means no change was made.
+
+For a missing assignment, insert the verified Auth identity with a conflict guard.
+
+```sql
+insert into catalogue_private.admin_config (singleton, user_id, email)
+select true, u.id, lower(btrim(u.email))
+from auth.users u
+where u.id = '<ADMIN_USER_ID>'::uuid
+  and lower(btrim(u.email)) = lower(btrim('<ADMIN_EMAIL>'))
+  and u.email_confirmed_at is not null and u.deleted_at is null
+  and (u.banned_until is null or u.banned_until <= now())
+on conflict (singleton) do nothing
+returning singleton as assignment_created;
+```
+
+For an incorrect existing assignment, confirm the current pair privately as owner and get approval for the reassignment. The update matches both reviewed values so a concurrent change leaves the newer assignment intact.
+
+```sql
+update catalogue_private.admin_config c
+set user_id = u.id, email = lower(btrim(u.email))
+from auth.users u
+where c.singleton
+  and c.user_id = '<REVIEWED_CURRENT_ADMIN_UUID>'::uuid
+  and c.email = lower(btrim('<REVIEWED_CURRENT_ADMIN_EMAIL>'))
+  and u.id = '<ADMIN_USER_ID>'::uuid
+  and lower(btrim(u.email)) = lower(btrim('<ADMIN_EMAIL>'))
+  and u.email_confirmed_at is not null and u.deleted_at is null
+  and (u.banned_until is null or u.banned_until <= now())
+  and (c.user_id, c.email) is distinct from (u.id, lower(btrim(u.email)))
+returning singleton as assignment_updated;
+```
+
+After the correction, use a fresh sign-in and confirm Admin → Brands lists the existing brands. Run disposable product creation with and without a photo, editing, deletion, and non-admin mutation checks on the isolated test project.
 
 ## Validation
 

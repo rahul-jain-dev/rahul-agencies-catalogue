@@ -14,6 +14,7 @@ export type TaxonomyRow = TaxonomyOption & {
 export const TAXONOMY_NAME_LIMIT = 160;
 
 export type TaxonomyMutationState = {
+  option?: TaxonomyOption;
   message?: string;
   success?: boolean;
   field?: "name" | "target";

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 import { z } from "zod";
 import { createRequestSupabase } from "@/lib/supabase/server";
@@ -66,6 +67,8 @@ export const getAdmin = cache(async () => {
 });
 
 export async function requireAdmin() {
+  // Defer sign-in decisions to requests, including builds without runtime credentials.
+  await connection();
   const admin = await getAdmin();
   if (!admin) redirect("/admin/login");
   return admin;

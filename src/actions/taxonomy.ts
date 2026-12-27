@@ -24,9 +24,10 @@ const changeSchema = z.discriminatedUnion("intent", [
 
 export async function findTaxonomyTargets(kind: unknown, sourceId: unknown, term: unknown): Promise<TargetResults> {
   const { client } = await requireAdmin();
-  const input = z.object({ kind: kindSchema, sourceId: idSchema, term: z.string().max(SEARCH_LIMIT) }).safeParse({ kind, sourceId, term });
+  const limit = sourceId === null ? TAXONOMY_NAME_LIMIT : SEARCH_LIMIT;
+  const input = z.object({ kind: kindSchema, sourceId: idSchema.nullable(), term: z.string().max(limit) }).safeParse({ kind, sourceId, term });
   if (!input.success) return null;
-  return getTaxonomyTargets(client, input.data.kind, input.data.sourceId, searchTerm(input.data.term));
+  return getTaxonomyTargets(client, input.data.kind, input.data.sourceId, searchTerm(input.data.term, limit));
 }
 
 export async function mutateTaxonomy(_state: TaxonomyMutationState, form: FormData): Promise<TaxonomyMutationState> {
@@ -52,6 +53,7 @@ export async function mutateTaxonomy(_state: TaxonomyMutationState, form: FormDa
   const change = input.data;
   const { intent } = change;
   let error: { code: string } | null;
+  let option: TaxonomyMutationState["option"];
   if (change.intent === "reassign") {
     ({ error } = await client.rpc(config.reassign, { source_id: change.id, target_id: change.target }));
   } else {
@@ -59,8 +61,9 @@ export async function mutateTaxonomy(_state: TaxonomyMutationState, form: FormDa
     const query = change.intent === "add" ? table.insert({ name: change.name })
       : change.intent === "rename" ? table.update({ name: change.name }).eq("id", change.id).eq("name", change.originalName)
         : table.delete().eq("id", change.id).eq("name", change.originalName);
-    const response = await query.select("id").maybeSingle<{ id: string }>();
+    const response = await query.select("id,name").maybeSingle<{ id: string; name: string }>();
     error = response.error;
+    if (!error && response.data && intent === "add") option = response.data;
     if (!error && !response.data) {
       return { message: `This ${config.singular} may have changed or your access may have expired. Reload the list and try again.`, name: draft };
     }
@@ -88,5 +91,5 @@ export async function mutateTaxonomy(_state: TaxonomyMutationState, form: FormDa
   revalidatePath("/(storefront)", "layout");
   const label = config.singular[0].toUpperCase() + config.singular.slice(1);
   const outcome = { add: "added", rename: "renamed", delete: "deleted", reassign: "reassigned and deleted" }[intent];
-  return { success: true, message: `${label} ${outcome}.` };
+  return { success: true, message: `${label} ${outcome}.`, option };
 }

@@ -23,11 +23,11 @@ Cloudflare Worker preview (`wrangler dev` via OpenNext) and end-to-end non-R2 wo
    - Updated `tests/worker-e2e.mjs` with cross-platform test-owned process-tree cleanup (`taskkill /PID ... /T /F` on Windows, `SIGTERM` elsewhere).
    - Verified `rahul-agencies-test` returned to clean seed state (`36` categories, `42` brands, `1` `store_settings` with `about_description: null`, `0` products/catalogues/offers).
 
-4. **Pending runtime verification**:
-   - **R2 media E2E (blocked on manual credentials)**: Bucket-scoped R2 S3 credentials (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) for `rahul-agencies-media-test` are still placeholders in `.env.test.local` and `.dev.vars.test`. Product image upload/replacement/deletion, `10 MiB` catalogue PDF + image + cover replacement/removal/source switching, offer poster upload/replacement/deletion, and CORS download verification remain deferred until those credentials are provided.
-   - **Final Worker origin validation**: The hardened `isSameOriginRequest` logic (rejecting spoofed `x-forwarded-host`/`x-forwarded-proto` headers) is verified by unit tests (`tests/origin-csrf.test.mjs`) and typecheck/build; live `wrangler dev` runtime re-verification of the hardened check remains pending.
-   - **Process cleanup verification**: `stopProcessTree` (`taskkill /PID ... /T /F` on Windows) in `tests/worker-e2e.mjs` remains pending live `wrangler dev` exit verification.
-   - **Physical-device testing**: Mobile camera/gallery uploads and physical-device responsive verification remain pending.
+4. **Final delivery verification & pending items**:
+   - **Hardened Worker origin validation & process cleanup (PASSED)**: Rebuilt Worker with `4954415` (`isSameOriginRequest` + `stopProcessTree`) and re-ran `tests/worker-e2e.mjs` against live `wrangler dev` on `127.0.0.1:8787`; all 8 workflows passed and the test-owned Worker process tree terminated cleanly in 47s (exit `0`).
+   - **Production readiness**: Added static favicon [icon.svg](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/src/app/icon.svg) and [DEPLOYMENT_CHECKLIST.md](file:///e:/Rahul%20Agencies/Rahul_agencies_catalogue/docs/DEPLOYMENT_CHECKLIST.md).
+   - **R2 media E2E (BLOCKED on manual credentials)**: Bucket-scoped R2 S3 credentials (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) for `rahul-agencies-media-test` are still placeholders in `.env.test.local` and `.dev.vars.test`. Product image upload/replacement/deletion, `10 MiB` catalogue PDF + image + cover replacement/removal/source switching, offer poster upload/replacement/deletion, and CORS download verification remain pending until those credentials are provided.
+   - **Physical-device testing (DEFERRED to manual acceptance)**: Mobile camera/gallery uploads and physical-device responsive layout verification remain for manual phone/desktop acceptance.
 
 # Phase 9B.3 — Real-session Authentication and RLS Testing
 

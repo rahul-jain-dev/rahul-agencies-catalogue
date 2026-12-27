@@ -164,6 +164,7 @@
 .store-loading-page p { margin-bottom: 15px; color: var(--secondary); }
 .store-skeleton { display: grid; gap: 11px; padding-bottom: 13px; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); overflow: hidden; }
 .store-skeleton div { aspect-ratio: 4 / 3; background: var(--subtle); }
+.store-document-grid .store-skeleton div { aspect-ratio: 16 / 10; }
 .store-skeleton span { display: block; height: 10px; width: 65%; margin-inline: 10px; border-radius: 4px; background: var(--subtle); }
 .store-skeleton span:last-child { width: 44%; }
 
@@ -176,6 +177,8 @@
 .store-detail-content { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 16px; }
 .store-detail-content .store-price-row strong { color: var(--accent); font-size: 28px; }
 .store-preview-media, .store-pdf { width: 100%; height: min(62dvh, 540px); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--subtle); }
+.store-pdf-note { margin-top: 10px; color: var(--secondary); font-size: 13px; }
+.store-preview-fallback { display: grid; justify-items: center; gap: 10px; padding: 20px; text-align: center; color: var(--secondary); font-size: 14px; }
 .store-dialog-actions { margin-top: 12px; }
 
 @media (min-width: 360px) {

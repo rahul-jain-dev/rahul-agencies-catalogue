@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { cache } from "react";
 import { z } from "zod";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import { safeHttps } from "./format";
 import { catalogueSearch, PAGE_SIZE, type Filters } from "./query";
 
 const option = z.object({ id: z.uuid(), name: z.string() });
@@ -30,7 +31,7 @@ const settings = z.object({
 
 export type FilterOption = z.infer<typeof option>;
 export type Product = z.infer<typeof product>;
-export type Catalogue = z.infer<typeof catalogue>;
+export type Catalogue = z.infer<typeof catalogue> & { embeddable?: boolean };
 export type Offer = z.infer<typeof offer>;
 export type StoreSettings = z.infer<typeof settings>;
 export type PageResult<T> = { items: T[]; total: number };
@@ -91,6 +92,27 @@ export async function getCatalogueBrands() {
   return read(response, option.array(), "catalogue brands");
 }
 
+const managedPdfPath = /\/catalogues\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.pdf$/;
+
+export function isManagedPdfUrl(value: string, publicBaseUrl = process.env.R2_PUBLIC_BASE_URL) {
+  const safe = safeHttps(value);
+  if (!safe) return false;
+  const parsed = new URL(safe);
+  if (parsed.search || parsed.hash || !managedPdfPath.test(parsed.pathname)) return false;
+  const base = publicBaseUrl?.trim();
+  if (!base) return false;
+  try {
+    const expected = new URL(base);
+    if (expected.protocol !== "https:" || expected.username || expected.password || expected.search || expected.hash) {
+      return false;
+    }
+    const key = parsed.pathname.slice(parsed.pathname.indexOf("catalogues/"));
+    return new URL(`${expected.pathname.replace(/\/+$/, "")}/${key}`, expected).href === parsed.href;
+  } catch {
+    return false;
+  }
+}
+
 export async function getCatalogues(filters: Filters, page: number): Promise<PageResult<Catalogue>> {
   let query = publicClient().from("company_catalogues")
     .select("id,brand_id,brand:brands(name),title,description,updated_at,file_type,file_url,cover_url,matching_brand:brands()", { count: "exact" })
@@ -104,8 +126,12 @@ export async function getCatalogues(filters: Filters, page: number): Promise<Pag
   const start = (page - 1) * PAGE_SIZE;
   const response = await query.order("updated_at", { ascending: false }).order("id", { ascending: false })
     .range(start, start + PAGE_SIZE - 1);
-  if (response.status === 416 && response.count !== null) return { items: [], total: response.count };
-  return { items: read(response, catalogue.array(), "company catalogues"), total: response.count ?? 0 };
+  if (response.status === 416) return { items: [], total: response.count ?? 0 };
+  const items = read(response, catalogue.array(), "company catalogues").map(item => ({
+    ...item,
+    embeddable: item.file_type === "pdf" ? isManagedPdfUrl(item.file_url) : undefined,
+  }));
+  return { items, total: response.count ?? 0 };
 }
 
 export async function getOffers(page: number, banner = false): Promise<PageResult<Offer>> {
@@ -119,6 +145,6 @@ export async function getOffers(page: number, banner = false): Promise<PageResul
     query = query.range(start, start + PAGE_SIZE - 1);
   }
   const response = await query;
-  if (response.status === 416 && response.count !== null) return { items: [], total: response.count };
+  if (response.status === 416) return { items: [], total: response.count ?? 0 };
   return { items: read(response, offer.array(), "offers"), total: response.count ?? 0 };
 }

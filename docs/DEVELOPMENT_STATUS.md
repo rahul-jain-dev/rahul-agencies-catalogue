@@ -1,3 +1,47 @@
+# Phase 7C development status
+
+## Completed
+
+- Completed the public `/catalogues` route using the existing cream, terracotta, and teal storefront design system and shared `Browse`, `FilterPicker`, `FilterPills`, `Modal`, and `MediaImage` components.
+- Active-only Supabase queries (`getCatalogues`, `getCatalogueBrands`) filter `is_active = true`, support case-insensitive escaped search across catalogue title and brand name, list only brands with active catalogues, and paginate server-side in 24-record batches with exact counts and graceful HTTP 416 handling in `src/lib/storefront/data.ts`.
+- Enforced managed R2 PDF validation (`isManagedPdfUrl` in `src/lib/storefront/data.ts`) before allowing inline `<iframe>` embedding in `CatalogueCard`. Only validated, application-managed R2 PDFs matching `R2_PUBLIC_BASE_URL` and `/catalogues/<uuid>.pdf` (without query/hash) set `embeddable: true`; unverified PDFs fall back to `Open in browser` (`target="_blank" rel="noopener noreferrer"`) + `Download` without an `<iframe>`, and external `link` catalogues always open externally.
+- Updated `src/components/storefront/catalogue-card.tsx` and `src/components/storefront/media.tsx` to handle broken or missing cover and lightbox images by falling back cleanly to file-type placeholders (`FileText`, `FileImage`, `Link2`) and an accessible missing-image state inside the lightbox.
+- Improved PDF viewing in `CatalogueCard` by removing the restrictive `sandbox=""` attribute that can block built-in browser PDF viewers, setting `referrerPolicy="no-referrer"`, adding a mobile-friendly open-in-browser fallback note, and promoting `Open in browser` (`target="_blank" rel="noopener noreferrer"`) alongside `Download`.
+- Hardened `Download` for uploaded PDF and WebP files with normalized MIME-type matching, sanitized fallback filenames, and reliable DOM anchor attachment; external `link` catalogues open safely in a new tab without download claims, and `Browse <Brand> products` links to `/?brand=<brand_id>`.
+- Added `src/app/(storefront)/catalogues/loading.tsx` and updated `src/app/(storefront)/storefront.css` for 16:10 document skeleton proportions, PDF fallback note styling, and lightbox fallback styling.
+- Added focused unit tests in `tests/public-catalogues.test.mjs` covering `getCatalogueBrands`, `getCatalogues`, HTTP 416 handling, `/api/storefront?collection=catalogues`, `readFilters`, `safeHttps`, and `isManagedPdfUrl`.
+
+## Changed files
+
+- `src/components/storefront/catalogue-card.tsx`
+- `src/components/storefront/media.tsx`
+- `src/lib/storefront/data.ts`
+- `src/app/(storefront)/storefront.css`
+- `src/app/(storefront)/catalogues/loading.tsx`
+- `tests/public-catalogues.test.mjs`
+- `docs/DEVELOPMENT_STATUS.md`
+
+## Verification
+
+- `npm run lint`, `npm run typecheck`, `npx tsc --noEmit`, `node supabase/build-schema.mjs --check`, and `git diff --check` passed.
+- All 27 focused cases passed with `node --test tests/public-catalogues.test.mjs tests/catalogue-management.test.mjs tests/product-photo.test.mjs` (using mocked Supabase REST/fetch responses for query/API tests and the existing R2/WebP fixtures; Node emitted its TypeScript module-type warning).
+- `npm run build` (Turbopack) failed on this Windows machine with `connect EACCES 127.0.0.1` when `@tailwindcss/turbopack` child processes attempted loopback TCP connections to Turbopack. `next.config.ts` was left unchanged; `npx next build --webpack` passed and built `/catalogues` and `/api/storefront` as dynamic routes.
+- Read-only R2 CORS preflight (`OPTIONS` to `R2_PUBLIC_BASE_URL` with `Origin: http://127.0.0.1:3000`) returned HTTP `403` with `Access-Control-Allow-Origin: null`. No remote bucket configuration was modified. Without R2 CORS headers, browser `fetch()` blob downloads fall back cleanly to `"Download unavailable. Open the file to save it from your browser."` alongside the direct `Open in browser` link.
+- Headless Chromium (`chromium-1223`) verification against `next start` at `1280x800` (desktop) and `390x844` (mobile) with intercepted `/api/storefront` and `media.example.test` fixtures passed: zero horizontal overflow on desktop and mobile, search debouncing, `Load more` pagination (24 -> 26 cards), broken-cover fallback to document icon, PDF modal iframe + fallback note + close dismissal, blob download success and CORS-failure fallback message, image lightbox missing-image fallback, and `Browse <Brand> products` link (`/?brand=<uuid>`).
+
+## Remaining limitations and Phase 7D testing requirements
+
+- Live R2 CORS blob downloads and real-session Supabase RLS checks were not executed against remote resources (no remote bucket or production/test DB changes were made without approval).
+- `supabase/tests/offline.mjs` was not run because the temporary PGlite npm prefix was not provisioned in this pass; hidden-catalogue exclusion was verified by code inspection of `read_catalogues` RLS (`using (is_active)`) and `getCatalogues` / `getCatalogueBrands` (`.eq("is_active", true)`).
+- Carry forward the outstanding Phase 7B / Phase 7D verification requirements:
+  - Use real admin, non-admin, and anonymous sessions against an approved isolated Supabase project to verify RLS (including hidden catalogues excluded from public queries), PDF and image uploads, cover changes, source switches, deletion, and public `/catalogues` browsing in Worker preview.
+  - Configure and verify R2 CORS on the target bucket(s) if one-click browser Blob downloads are required, and test a 10 MB PDF and mobile previews on physical devices.
+  - Run Ubuntu CI to verify the standard Turbopack `npm run build` and Cloudflare Workers build (`npm run build:worker`).
+
+## Next implementation step
+
+Stop after Phase 7C. Await approval before committing, pushing, deploying, or starting Phase 7D / Phase 8.
+
 # Phase 7B development status
 
 ## Completed

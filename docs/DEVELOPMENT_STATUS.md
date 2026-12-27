@@ -1,3 +1,48 @@
+# Phase 7B development status
+
+## Completed
+
+- Admins can create catalogues from uploaded PDFs, uploaded images, or external HTTPS links. The edit form can switch among all three sources and lets admins keep, replace, or remove an optional cover. It shows file previews, image compression progress, upload status, and actionable errors.
+- PDFs support up to 10 MB (10 MiB), with an external link suggested for larger documents. The browser prepares still WebP catalogue images up to 1400px and 350 KB and covers up to 800px and 150 KB. The server checks size, MIME type, and content before accepting either format.
+- The same-origin multipart save route verifies the configured administrator before reading the bounded request body. The existing Supabase client and RLS handle catalogue writes. Catalogue documents and covers use the server-only R2 adapter with random keys under `catalogues/` and `covers/`.
+- Confirmed deletion now supports catalogues with media. Replacement and deletion check the row version and retire old objects only after Supabase confirms the mutation. Path and URL checks preserve shared objects and leave out-of-scope media untouched. New external links use addresses outside the app’s managed media keys so those links cannot reattach files pending deletion.
+- A failed upload or confirmed database rejection triggers cleanup of the new objects. If a database response is ambiguous, the server preserves the files and logs their keys for reconciliation. This phase reused the existing schema and did not write production records.
+
+## Verification
+
+- `npm run lint`, `npm run typecheck`, `npx tsc --noEmit`, and `npm run build` passed. The production build included the dynamic admin catalogue page and save endpoint.
+- All 21 focused cases passed with `node --test tests/catalogue-management.test.mjs tests/product-photo.test.mjs`. They exercise bounded multipart uploads, file validation, source changes, cover removal, shared references, versioned deletion, failed uploads and saves, and product WebP validation. The catalogue fixtures use a mocked Supabase transport and exercise the real R2 adapter against disposable in-memory objects. Node emitted its TypeScript module-type warning.
+- Local Next.js production smoke checks verified that an anonymous catalogue page request redirects to sign-in, an anonymous multipart save returns 401, and a cross-origin multipart save returns 403.
+- The development R2 bucket passed signed upload and retrieval for a disposable PDF and WebP. Both reads matched the uploaded bytes and MIME type. Both random keys returned 404 before upload and after deletion. The storage smoke check did not use Supabase.
+
+## Remaining verification and limitations
+
+- PDF validation checks the header, end marker, and cross-reference structure. WebP validation checks framing and dimensions. These checks do not perform full document decoding or malware scanning.
+- A known cleanup failure or uncertain write needs reconciliation from the server log. Check database references before deleting any logged key. Previously shared or cached public R2 URLs can remain accessible.
+- Use real admin and non-admin sessions against an approved isolated Supabase project to verify PDF and image uploads, cover changes, source switches, and deletion in Worker preview. Include a 10 MB PDF and verify previews and controls on mobile.
+
+## Next implementation step
+
+Phase 7C is the next implementation step, after approval. Carry forward the authenticated-session, Worker preview, and mobile verification above.
+
+# Phase 7A development status
+
+## Completed
+
+- The protected Company Catalogues page lists active and hidden records. Search matches catalogue titles or brand names. Brand filtering and pagination run in Supabase with an exact count, 24 records per page, and stable ordering.
+- Admins can create and edit catalogues with a title, an optional description, the shared searchable brand selector with inline brand creation, and a publishing checkbox. The list also provides Publish and Hide actions.
+- New catalogues use validated external HTTPS URLs. Admin links open in a new tab with `noopener noreferrer`. The server validates the URL without requesting it.
+- Edits and publishing changes check the saved row version. Metadata edits preserve uploaded files and covers. Confirmed deletion is available for external-link catalogues without stored media, with the media and version checks enforced in the database request.
+- The form and list use the existing admin styles and stack on smaller screens. Phase 7A uses the existing schema and RLS policies.
+
+## Verification
+
+- `npm run lint`, `npm run typecheck`, `npx tsc --noEmit`, and `npm run build` passed. The build listed `/admin/catalogues` as a dynamic route.
+- All eight cases in `node --test tests/catalogue-management.test.mjs` passed. They exercise the action and Supabase request shapes with mocked auth and REST responses, including URL rejection, versioned edits, media preservation, deletion guards, search escaping, and pagination recovery. Node emitted a module-type warning when loading TypeScript.
+- Authenticated browser flows and responsive viewport checks were not run. This phase did not run Worker build or preview, touch live data, or verify RLS with real sessions.
+
+Phase 7B extended catalogue management to uploaded media and optional covers, as recorded above.
+
 # Phase 6 development status
 
 ## Production verification and provisioning

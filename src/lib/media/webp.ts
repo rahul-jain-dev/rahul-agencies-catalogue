@@ -1,8 +1,8 @@
 import { PRODUCT_PHOTO_DIMENSION, PRODUCT_PHOTO_MAX_BYTES } from "./product-photo";
 
 // Accept the still WebP layouts produced by browser canvas encoders.
-export function isProductWebP(buffer: ArrayBuffer) {
-  if (buffer.byteLength < 26 || buffer.byteLength > PRODUCT_PHOTO_MAX_BYTES) return false;
+export function isStillWebP(buffer: ArrayBuffer, maxDimension: number, maxBytes: number) {
+  if (buffer.byteLength < 26 || buffer.byteLength > maxBytes) return false;
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
   const fourCC = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
@@ -49,10 +49,14 @@ export function isProductWebP(buffer: ArrayBuffer) {
       } else {
         return false;
       }
-      return width > 0 && height > 0 && Math.max(width, height) <= PRODUCT_PHOTO_DIMENSION
+      return width > 0 && height > 0 && Math.max(width, height) <= maxDimension
         && (!canvas || (width === canvas[0] && height === canvas[1] && hasProfile === Boolean(bytes[20] & 0x20)));
     }
     offset = next;
   }
   return false;
+}
+
+export function isProductWebP(buffer: ArrayBuffer) {
+  return isStillWebP(buffer, PRODUCT_PHOTO_DIMENSION, PRODUCT_PHOTO_MAX_BYTES);
 }

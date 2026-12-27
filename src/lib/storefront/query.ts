@@ -40,3 +40,10 @@ export function filterQuery(filters: Filters) {
   if (filters.category) params.set("category", filters.category);
   return params;
 }
+
+export function catalogueSearch(term: string) {
+  // Escape PostgreSQL regex syntax, then quote the title pattern for PostgREST.
+  const pattern = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const quoted = pattern.replace(/["\\]/g, "\\$&");
+  return { pattern, expression: `title.imatch."${quoted}",matching_brand.not.is.null` };
+}

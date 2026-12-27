@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { cache } from "react";
 import { z } from "zod";
 import { getSupabaseConfig } from "@/lib/supabase/config";
-import { PAGE_SIZE, type Filters } from "./query";
+import { catalogueSearch, PAGE_SIZE, type Filters } from "./query";
 
 const option = z.object({ id: z.uuid(), name: z.string() });
 const product = z.object({
@@ -97,12 +97,9 @@ export async function getCatalogues(filters: Filters, page: number): Promise<Pag
     .eq("is_active", true);
   if (filters.brand) query = query.eq("brand_id", filters.brand);
   if (filters.q) {
-    // PostgreSQL imatch searches substrings. Escape regex metacharacters first,
-    // then quote and escape the literal for the PostgREST OR expression.
-    const pattern = filters.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const quoted = pattern.replace(/["\\]/g, "\\$&");
+    const { pattern, expression } = catalogueSearch(filters.q);
     query = query.filter("matching_brand.name", "imatch", pattern)
-      .or(`title.imatch."${quoted}",matching_brand.not.is.null`);
+      .or(expression);
   }
   const start = (page - 1) * PAGE_SIZE;
   const response = await query.order("updated_at", { ascending: false }).order("id", { ascending: false })

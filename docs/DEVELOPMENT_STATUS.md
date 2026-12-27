@@ -1,3 +1,36 @@
+# Phase 7D security and integration review
+
+## Findings
+
+- **Authorization & RLS**: `POST /admin/catalogues/save` enforces same-origin (`403`) and `getAdmin()` (`401`) before reading the request body, and `changeCatalogue` enforces `requireAdmin()` and `updated_at` row versions. Both pass the user-scoped Supabase client to PostgreSQL RLS (`admin_manage` using `catalogue_private.is_admin()`). Public `/catalogues` uses `publicClient()` with `.eq("is_active", true)` and `read_catalogues` RLS (`using (is_active)`).
+- **Server-side validation & upload limits**: `route.ts` bounds multipart bodies to `catalogueBodyMaxBytes` (`10 MiB + 150 KB + 64 KB`) on both `Content-Length` and streaming `ReadableStream` reads (`413`). `prepareCatalogueUpload` validates MIME type, size, `%PDF-` / `startxref` / `%%EOF` / `xref` structure (`isCataloguePdf`), and still-WebP framing/dimensions (`isStillWebP`).
+- **R2 cleanup, shared media & ambiguous saves**: Failed uploads or definite DB rejections discard newly uploaded R2 keys via `discardCatalogueObjects`. Ambiguous DB responses preserve keys and log `Catalogue save needs media reconciliation`. Updates and deletes check `company_catalogues` references across `file_path`/`cover_path`, `file_url`, and `cover_url` before deleting R2 objects (`retireCatalogueMedia`). `isManagedCatalogueUrl` blocks reattaching managed R2 URLs as external links.
+- **PDF embedding & external URLs**: `safeHttps` blocks non-HTTPS, credentials, whitespace, and control characters. `isManagedPdfUrl` restricts `<iframe>` embedding (`embeddable: true`) to validated R2 PDFs matching `R2_PUBLIC_BASE_URL` and `/catalogues/<uuid>.pdf` (without query/hash). Unverified PDFs fall back to `Open in browser` + `Download`, and `file_type === "link"` entries always open in a new tab with `rel="noopener noreferrer"`.
+- **R2 CORS verification**: After configuring the development R2 bucket CORS policy, disposable PDF (`catalogues/<uuid>.pdf`) and WebP (`products/<uuid>.webp`) verification passed for both `http://127.0.0.1:3000` and `http://localhost:3000`: `OPTIONS` preflight returned `204` with matching `Access-Control-Allow-Origin` and `Access-Control-Allow-Methods: GET, HEAD`; `GET` returned `200` with `application/pdf` / `image/webp`, matching `Access-Control-Allow-Origin`, and exact byte equality. Both disposable objects were deleted and verified `404` by signed `GET`. Production bucket CORS still requires the exact production storefront origin before launch; when CORS is absent, browser Blob downloads fall back cleanly to `"Download unavailable. Open the file to save it from your browser."` alongside `Open in browser`.
+- **Critical bugs / blockers**: None found. Feature development (Phase 8) can safely continue after approval.
+
+## Offline database verification
+
+- `node supabase/build-schema.mjs --check` passed.
+- `node supabase/tests/offline.mjs` (using temporary `@electric-sql/pglite@0.6.4` prefix) passed both `migrations` and `bootstrap` modes (seed replay, brief comparison, RLS/role security tests, hidden-catalogue exclusion, and rollback).
+
+## Consolidated Phase 9 pre-deployment integration checklist
+
+- **Real-session RLS & auth (isolated Supabase project)**:
+  - Verify anonymous, authenticated non-admin, and configured admin sessions across `products`, `company_catalogues`, `offers`, `brands`, `categories`, and `store_settings`.
+  - Confirm hidden catalogues and inactive/scheduled/expired offers are excluded from public queries and API routes (`200` public vs `42501` unauthorized writes).
+  - Verify `get_brand_usage()` and `reassign_brand` / `reassign_category` across products, catalogues (including hidden), and offers.
+- **Worker runtime & preview (`npm run build:worker` / `preview:worker`)**:
+  - Verify authenticated admin routes, cookies, Server Actions, multipart uploads (`10 MB` PDF + cover), and R2 runtime bindings/secrets without bundling secrets into client or Worker build artifacts.
+- **Media, limits & CORS**:
+  - Test maximum-size (`10 MB`) PDF upload, preview, replacement, cover removal, source switching, and versioned deletion.
+  - Test R2 CORS-enabled Blob downloads for PDF and WebP on dev and production asset domains, plus fallback behavior when blocked.
+  - Verify WebP compression (`800px <= 150 KB` products/offers/covers; `1400px <= 350 KB` catalogue images) and ambiguous-save reconciliation logs.
+- **Offers schedule & IST boundaries (after Phase 8)**:
+  - Verify `Asia/Kolkata` inclusive `starts_at` / `ends_at` transitions, automatic expiration without admin action, and banner subset (`show_on_banner`) behavior.
+- **Physical mobile device & accessibility**:
+  - Test rear-camera product/offer capture (`capture=environment`), mobile PDF open-in-browser fallback, image lightbox, keyboard navigation, and responsive layouts (`390px` / `1280px`).
+
 # Phase 7C development status
 
 ## Completed
